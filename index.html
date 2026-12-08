@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Brian's Budget</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,900&family=Public+Sans:wght@400;600;700;800&family=IBM+Plex+Mono:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f3f4ef;
+    --surface:#ffffff;
+    --surface-2:#eef1e6;
+    --ink:#1a211a;
+    --muted:#5a665a;
+    --line:#dde2d2;
+    --green:#166534;
+    --green-soft:#dcfce7;
+    --gold:#b45309;
+    --gold-soft:#fef3c7;
+    --radius-card:20px;
+    --shadow:0 4px 24px rgba(26,33,26,.08);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#111511;
+      --surface:#1c221c;
+      --surface-2:#242c24;
+      --ink:#f0f3ec;
+      --muted:#a8b3a6;
+      --line:#323c32;
+      --green:#4ade80;
+      --green-soft:#1a2e1f;
+      --gold:#fbbf24;
+      --gold-soft:#2a2210;
+      --shadow:0 4px 24px rgba(0,0,0,.35);
+    }
+  }
+  *{box-sizing:border-box}
+  html{ -webkit-text-size-adjust:100% }
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:"Public Sans", system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    line-height:1.5;
+    padding:16px 16px 32px;
+  }
+  button, input, select{ min-height:48px; font:inherit; }
+  .wrap{ max-width:680px; margin:0 auto; }
+  .sr-only{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+
+  /* Cards */
+  .card{
+    background:var(--surface);
+    border:1px solid var(--line);
+    border-radius:var(--radius-card);
+    box-shadow:var(--shadow);
+    padding:20px;
+    margin-top:14px;
+  }
+  .card:first-of-type{ margin-top:0; }
+  .card h2{ font-size:17px; margin:0 0 14px; letter-spacing:-.01em; }
+
+  /* Helper - start of month */
+  .helper{ background:var(--surface-2); border-style:dashed; }
+  .helper-grid{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .field label{ display:block; font-size:13px; font-weight:700; letter-spacing:.02em; margin-bottom:6px; }
+  .field label span{ font-weight:400; color:var(--muted); }
+  .input-wrap{ position:relative; display:flex; align-items:center; }
+  .prefix{ position:absolute; left:14px; font-weight:700; color:var(--muted); pointer-events:none; font-size:18px; }
+  input[type="number"], input[type="text"]{
+    width:100%;
+    border:1.5px solid var(--line);
+    background:var(--surface);
+    color:var(--ink);
+    border-radius:12px;
+    padding:12px 14px;
+    font-size:20px; font-weight:700;
+    font-family:"IBM Plex Mono", ui-monospace, monospace;
+    -moz-appearance:textfield; appearance:textfield;
+  }
+  input.has-prefix{ padding-left:30px; }
+  input:focus{ outline:3px solid color-mix(in srgb, var(--green) 30%, transparent); border-color:var(--green); }
+  input::-webkit-outer-spin-button, input::-webkit-inner-spin-button{ -webkit-appearance:none; margin:0; }
+
+  .btn{
+    display:inline-flex; align-items:center; justify-content:center; gap:8px;
+    border-radius:999px; border:1.5px solid var(--line);
+    background:var(--surface); color:var(--ink);
+    padding:10px 18px; font-weight:700; font-size:15px; cursor:pointer; min-height:48px;
+  }
+  .btn:active{ transform:scale(.98); }
+  .btn-primary{ background:var(--green); color:#fff; border-color:var(--green); }
+  @media (prefers-color-scheme: dark){ .btn-primary{ color:#0a120a; } }
+  .btn-row{ display:flex; flex-wrap:wrap; gap:10px; margin-top:14px; align-items:center; }
+  .helper-result{ font-size:15px; font-weight:700; font-family:"IBM Plex Mono",monospace; }
+
+  /* Main inputs */
+  .main-grid{ display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .main-grid .field label{ font-size:14px; }
+  .main-grid input{ font-size:26px; padding:14px 14px; }
+  .main-grid input.has-prefix{ padding-left:34px; }
+  .main-grid .prefix{ font-size:22px; left:14px; }
+
+  /* Stretch picker */
+  .stretch-label{ font-size:14px; font-weight:700; margin:20px 0 10px; }
+  .pills{ display:flex; flex-wrap:wrap; gap:10px; }
+  .pill{
+    min-width:64px; min-height:52px; padding:10px 16px;
+    border-radius:999px; border:1.5px solid var(--line);
+    background:var(--surface); font-weight:800; font-size:18px; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; line-height:1.1;
+    font-family:"IBM Plex Mono",monospace;
+  }
+  .pill[aria-pressed="true"]{ background:var(--green); border-color:var(--green); color:#fff; }
+  @media (prefers-color-scheme: dark){ .pill[aria-pressed="true"]{ color:#0a120a; } }
+  .custom-stretch{ display:flex; align-items:center; gap:12px; margin-top:14px; }
+  .custom-stretch label{ font-size:15px; font-weight:600; white-space:nowrap; }
+  .custom-stretch input{ max-width:110px; text-align:center; font-size:22px; }
+  .custom-stretch span{ color:var(--muted); font-size:15px; }
+
+  /* Result */
+  .result{
+    background:var(--green);
+    color:#fff; border:none; overflow:hidden; position:relative;
+  }
+  @media (prefers-color-scheme: dark){ .result{ background:#1e3a24; color:#eaffef; border:1px solid #2f5236; } }
+  .result-top{ display:flex; justify-content:space-between; gap:16px; align-items:flex-start; flex-wrap:wrap; }
+  .result-label{ font-size:13px; letter-spacing:.12em; text-transform:uppercase; font-weight:800; opacity:.9; }
+  .result-amount{
+    font-family:"IBM Plex Mono", monospace;
+    font-size:clamp(52px, 13vw, 84px); line-height:1; font-weight:700; letter-spacing:-.03em; margin:8px 0 4px;
+  }
+  .result-sub{ font-size:19px; font-weight:700; line-height:1.3; }
+  .result-sub span{ opacity:.85; font-weight:400; font-size:16px; display:block; margin-top:4px; }
+  .daily-badge{
+    background:rgba(255,255,255,.16); border:1px solid rgba(255,255,255,.25);
+    border-radius:12px; padding:12px 14px; min-width:120px; text-align:center;
+  }
+  @media (prefers-color-scheme: dark){ .daily-badge{ background:rgba(255,255,255,.08); } }
+  .daily-badge b{ display:block; font-size:22px; font-family:"IBM Plex Mono",monospace; line-height:1.1; }
+  .daily-badge span{ font-size:13px; opacity:.85; }
+
+  .formula{
+    margin-top:16px; background:rgba(0,0,0,.14); border-radius:10px; padding:12px 14px;
+    font-size:16px; line-height:1.5; font-family:"IBM Plex Mono",monospace; font-weight:600;
+  }
+  @media (prefers-color-scheme: dark){ .formula{ background:rgba(0,0,0,.3); } }
+
+  /* Bar */
+  .bar{ display:flex; gap:4px; margin-top:18px; }
+  .bar-seg{ flex:1; height:12px; border-radius:999px; background:var(--green-soft); border:1px solid var(--line); position:relative; overflow:hidden; }
+  .bar-seg.filled{ background:var(--green); border-color:var(--green); }
+  .bar-seg.partial{ background:repeating-linear-gradient(45deg, var(--green) 0 6px, var(--green-soft) 6px 12px); }
+
+  /* Breakdown */
+  .breakdown{ list-style:none; margin:0; padding:0; display:grid; gap:10px; }
+  .breakdown li{
+    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    padding:14px 16px; border:1px solid var(--line); border-radius:14px; background:var(--surface);
+  }
+  .breakdown li:last-child.short{ background:var(--gold-soft); border-color:color-mix(in srgb, var(--gold) 30%, var(--line)); }
+  .bd-left{ display:flex; align-items:center; gap:12px; min-width:0; }
+  .bd-num{
+    width:36px; height:36px; flex:0 0 36px; border-radius:50%;
+    background:var(--surface-2); border:1px solid var(--line);
+    display:grid; place-items:center; font-weight:800; font-size:14px;
+  }
+  .bd-title{ font-weight:700; font-size:16px; line-height:1.2; }
+  .bd-days{ font-size:13px; color:var(--muted); }
+  .bd-amt{ font-family:"IBM Plex Mono",monospace; font-weight:700; font-size:20px; white-space:nowrap; }
+  .empty{ text-align:center; padding:28px 16px; color:var(--muted); border:1.5px dashed var(--line); border-radius:14px; font-size:20px; font-family:"IBM Plex Mono",monospace; }
+
+  /* Focus */
+  :focus-visible{ outline:3px solid var(--green); outline-offset:2px; }
+  @media (prefers-reduced-motion: reduce){ *{ transition:none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 class="sr-only">Brian's Budget</h1>
+  <p class="saved-note" style="font-size:13px; color:var(--muted); margin:0 0 8px;">Saved on this phone automatically.</p>
+
+  <!-- Helper: start of month -->
+  <section class="card helper" aria-labelledby="helper-h">
+    <h2 id="helper-h">Start of month</h2>
+    <div class="helper-grid">
+      <div class="field">
+        <label for="startMoney">Started with <span>($)</span></label>
+        <div class="input-wrap"><span class="prefix">$</span><input class="has-prefix" id="startMoney" type="number" inputmode="decimal" min="0" step="0.01" placeholder="600" value="600"></div>
+      </div>
+      <div class="field">
+        <label for="startDays">Days</label>
+        <div class="input-wrap"><input id="startDays" type="number" inputmode="numeric" min="1" step="1" value="30"></div>
+      </div>
+      <div class="field">
+        <label for="daysGone">Days gone</label>
+        <div class="input-wrap"><input id="daysGone" type="number" inputmode="numeric" min="0" step="1" value="10"></div>
+      </div>
+      <div class="field">
+        <label for="moneySpent">Spent <span>($)</span></label>
+        <div class="input-wrap"><span class="prefix">$</span><input class="has-prefix" id="moneySpent" type="number" inputmode="decimal" min="0" step="0.01" placeholder="300" value="300"></div>
+      </div>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-primary" id="applyHelper" type="button">Work out what's left ↓</button>
+      <span class="helper-result" id="helperResult" aria-live="polite"></span>
+    </div>
+  </section>
+
+  <!-- Main calculator -->
+  <section class="card" aria-labelledby="calc-h">
+    <h2 id="calc-h" class="sr-only">What's left</h2>
+    <div class="main-grid">
+      <div class="field">
+        <label for="moneyLeft">Money left</label>
+        <div class="input-wrap"><span class="prefix">$</span><input class="has-prefix" id="moneyLeft" type="number" inputmode="decimal" min="0" step="0.01" value="300"></div>
+      </div>
+      <div class="field">
+        <label for="daysLeft">Days left</label>
+        <div class="input-wrap"><input id="daysLeft" type="number" inputmode="numeric" min="0" step="1" value="20"></div>
+      </div>
+    </div>
+
+    <p class="stretch-label" id="stretchLabel">Days at a time</p>
+    <div class="pills" role="group" aria-labelledby="stretchLabel" id="pills">
+      <button class="pill" type="button" data-days="1" aria-pressed="false" aria-label="1 day at a time">1</button>
+      <button class="pill" type="button" data-days="2" aria-pressed="false" aria-label="2 days at a time">2</button>
+      <button class="pill" type="button" data-days="3" aria-pressed="false" aria-label="3 days at a time">3</button>
+      <button class="pill" type="button" data-days="5" aria-pressed="true" aria-label="5 days at a time">5</button>
+      <button class="pill" type="button" data-days="7" aria-pressed="false" aria-label="7 days at a time">7</button>
+      <button class="pill" type="button" data-days="10" aria-pressed="false" aria-label="10 days at a time">10</button>
+      <button class="pill" type="button" data-days="14" aria-pressed="false" aria-label="14 days at a time">14</button>
+    </div>
+    <div class="custom-stretch">
+      <label for="stretchDays">Other:</label>
+      <input id="stretchDays" type="number" inputmode="numeric" min="1" step="1" value="5" aria-label="Days at a time">
+      <span>days</span>
+    </div>
+  </section>
+
+  <!-- Result -->
+  <section class="card result" aria-live="polite" aria-atomic="true" id="resultCard">
+    <div class="result-top">
+      <div>
+        <div class="result-label">You can spend</div>
+        <div class="result-amount" id="resultAmount">$75.00</div>
+        <div class="result-sub" id="resultSub">for each 5-day stretch <span id="resultSub2">4 stretches · 20 days</span></div>
+      </div>
+      <div class="daily-badge">
+        <b id="perDay">$15.00</b>
+        <span>per day</span>
+      </div>
+    </div>
+    <div class="formula" id="formula">$300.00 ÷ 4 = $75.00</div>
+    <div class="bar" id="bar" aria-hidden="true"></div>
+  </section>
+
+  <!-- Breakdown -->
+  <section class="card" aria-labelledby="break-h">
+    <h2 id="break-h">Stretch by stretch</h2>
+    <ul class="breakdown" id="breakdown"></ul>
+    <div class="empty" id="emptyState" hidden>—</div>
+  </section>
+
+  <div class="btn-row" style="justify-content:center">
+    <button class="btn" id="resetExample" type="button">↺ &nbsp;Reset</button>
+    <button class="btn" id="clearBtn" type="button">Clear</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  var moneyLeftEl = document.getElementById('moneyLeft');
+  var daysLeftEl = document.getElementById('daysLeft');
+  var stretchEl = document.getElementById('stretchDays');
+  var pills = Array.prototype.slice.call(document.querySelectorAll('.pill'));
+  var resultAmount = document.getElementById('resultAmount');
+  var resultSub = document.getElementById('resultSub');
+  var resultSub2 = document.getElementById('resultSub2');
+  var perDayEl = document.getElementById('perDay');
+  var formulaEl = document.getElementById('formula');
+  var breakdownEl = document.getElementById('breakdown');
+  var emptyEl = document.getElementById('emptyState');
+  var barEl = document.getElementById('bar');
+
+  function fmt(n){
+    if (!isFinite(n)) return '$0.00';
+    return '$' + n.toLocaleString('en-CA',{minimumFractionDigits:2, maximumFractionDigits:2});
+  }
+  function parseNum(el, fallback){
+    var v = parseFloat(el.value);
+    return isFinite(v) ? v : fallback;
+  }
+  function plural(n, word){
+    if (n===1) return n + ' ' + word;
+    if (word==='stretch') return n + ' stretches';
+    return n + ' ' + word + 's';
+  }
+
+  function setStretch(days){
+    var d = Math.max(1, Math.round(days||1));
+    stretchEl.value = d;
+    pills.forEach(function(p){
+      p.setAttribute('aria-pressed', String(parseInt(p.dataset.days,10)===d));
+    });
+    calc();
+  }
+
+  pills.forEach(function(p){
+    p.addEventListener('click', function(){ setStretch(parseInt(p.dataset.days,10)); });
+  });
+  stretchEl.addEventListener('input', function(){
+    var d = parseInt(stretchEl.value,10);
+    pills.forEach(function(p){ p.setAttribute('aria-pressed', String(parseInt(p.dataset.days,10)===d)); });
+    calc();
+  });
+  [moneyLeftEl, daysLeftEl].forEach(function(el){ el.addEventListener('input', calc); });
+
+  function calc(){
+    var money = parseNum(moneyLeftEl, NaN);
+    var days = parseNum(daysLeftEl, NaN);
+    var stretch = parseInt(stretchEl.value,10);
+    if (!isFinite(stretch) || stretch<1) stretch = 1;
+
+    // Empty state — figures only
+    if (!isFinite(money) || !isFinite(days) || days<=0 || money<0 || moneyLeftEl.value==='' || daysLeftEl.value===''){
+      resultAmount.textContent = '—';
+      resultSub.childNodes[0].textContent = ' ';
+      resultSub2.textContent = '';
+      perDayEl.textContent = '—';
+      formulaEl.textContent = '—';
+      breakdownEl.innerHTML = '';
+      barEl.innerHTML = '';
+      emptyEl.hidden = false;
+      return;
+    }
+    emptyEl.hidden = true;
+
+    var perDay = money / days;
+    var fullStretches = Math.floor(days / stretch);
+    var remainderDays = days % stretch;
+    var totalStretches = fullStretches + (remainderDays>0 ? 1 : 0);
+    var perFullStretch = perDay * stretch;
+    var perLastStretch = remainderDays>0 ? perDay * remainderDays : null;
+
+    var headlineAmt = perFullStretch;
+    if (fullStretches===0) headlineAmt = money;
+
+    resultAmount.textContent = fmt(headlineAmt);
+    if (fullStretches===0){
+      resultSub.childNodes[0].textContent = 'for ' + plural(days,'day') + ' ';
+      resultSub2.textContent = '1 stretch';
+    } else if (remainderDays>0){
+      resultSub.childNodes[0].textContent = 'for each ' + stretch + '-day stretch ';
+      resultSub2.textContent = plural(totalStretches,'stretch') + ' · ' + plural(days,'day');
+    } else {
+      resultSub.childNodes[0].textContent = stretch===1 ? 'for each day ' : 'for each ' + stretch + '-day stretch ';
+      resultSub2.textContent = plural(totalStretches,'stretch') + ' · ' + plural(days,'day');
+    }
+    perDayEl.textContent = fmt(perDay);
+
+    // Figures-only sum line
+    if (fullStretches===0){
+      formulaEl.textContent = fmt(money) + ' ÷ ' + plural(days,'day') + ' = ' + fmt(perDay) + ' / day';
+    } else if (remainderDays===0){
+      formulaEl.textContent = fmt(money) + ' ÷ ' + totalStretches + ' = ' + fmt(perFullStretch) + '  ·  ' + days + ' ÷ ' + stretch + ' = ' + totalStretches;
+    } else {
+      formulaEl.textContent = fmt(money) + ' ÷ ' + days + ' = ' + fmt(perDay) + ' / day  ·  × ' + stretch + ' = ' + fmt(perFullStretch) + '  ·  last: ' + fmt(perLastStretch);
+    }
+
+    // Bar
+    barEl.innerHTML = '';
+    for (var i=0;i<totalStretches;i++){
+      var seg = document.createElement('div');
+      seg.className = 'bar-seg filled' + ((remainderDays>0 && i===totalStretches-1) ? ' partial' : '');
+      barEl.appendChild(seg);
+    }
+
+    // Breakdown list
+    breakdownEl.innerHTML = '';
+    var dayCursor = 1;
+    for (var s=1; s<=totalStretches; s++){
+      var isLastPartial = (remainderDays>0 && s===totalStretches);
+      var thisDays = isLastPartial ? remainderDays : stretch;
+      var thisAmt = isLastPartial ? perLastStretch : (fullStretches===0 ? money : perFullStretch);
+      var startDay = dayCursor;
+      var endDay = dayCursor + thisDays - 1;
+      dayCursor = endDay + 1;
+      var li = document.createElement('li');
+      if (isLastPartial) li.className = 'short';
+      var dayLabel = thisDays===1 ? ('Day ' + startDay) : ('Days ' + startDay + '–' + endDay);
+      li.innerHTML = '<div class="bd-left"><div class="bd-num" aria-hidden="true">' + s + '</div><div><div class="bd-title">Stretch ' + s + (isLastPartial ? ' — shorter' : '') + '</div><div class="bd-days">' + dayLabel + ' &middot; ' + plural(thisDays,'day') + '</div></div></div><div class="bd-amt">' + fmt(thisAmt) + '</div>';
+      breakdownEl.appendChild(li);
+    }
+  }
+
+  // Helper
+  var startMoney = document.getElementById('startMoney');
+  var startDays = document.getElementById('startDays');
+  var daysGone = document.getElementById('daysGone');
+  var moneySpent = document.getElementById('moneySpent');
+  var helperResult = document.getElementById('helperResult');
+  document.getElementById('applyHelper').addEventListener('click', function(){
+    var sm = parseNum(startMoney, NaN), sd = parseNum(startDays, NaN), dg = parseNum(daysGone, 0), ms = parseNum(moneySpent, 0);
+    if (!isFinite(sm) || !isFinite(sd) || sd<=0){
+      helperResult.textContent = '—';
+      return;
+    }
+    var leftMoney = Math.max(0, sm - (isFinite(ms)?ms:0));
+    var leftDays = Math.max(0, sd - (isFinite(dg)?dg:0));
+    moneyLeftEl.value = (Math.round(leftMoney*100)/100).toString();
+    daysLeftEl.value = Math.round(leftDays).toString();
+    helperResult.textContent = fmt(leftMoney) + ' · ' + plural(Math.round(leftDays),'day') + ' left';
+    calc();
+    moneyLeftEl.scrollIntoView({behavior:'smooth', block:'center'});
+  });
+
+  document.getElementById('resetExample').addEventListener('click', function(){
+    moneyLeftEl.value = '300'; daysLeftEl.value = '20';
+    startMoney.value='600'; startDays.value='30'; daysGone.value='10'; moneySpent.value='300';
+    helperResult.textContent = '';
+    setStretch(5);
+    window.scrollTo({top:0, behavior:'smooth'});
+  });
+  document.getElementById('clearBtn').addEventListener('click', function(){
+    moneyLeftEl.value=''; daysLeftEl.value=''; helperResult.textContent=''; calc(); moneyLeftEl.focus();
+  });
+
+  // Autosave (downloaded file only): keep the numbers on this phone.
+  var SAVE_KEY = 'myBudget.v1';
+  var saveFields = {moneyLeft: moneyLeftEl, daysLeft: daysLeftEl, stretchDays: stretchEl, startMoney: startMoney, startDays: startDays, daysGone: daysGone, moneySpent: moneySpent};
+  function saveBudget(){
+    try {
+      if (moneyLeftEl.value==='' && daysLeftEl.value===''){ localStorage.removeItem(SAVE_KEY); return; }
+      var data = {};
+      Object.keys(saveFields).forEach(function(k){ data[k] = saveFields[k].value; });
+      localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+    } catch(e){}
+  }
+  function loadBudget(){
+    try {
+      var raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return;
+      var data = JSON.parse(raw);
+      if (!data || typeof data !== 'object') return;
+      Object.keys(saveFields).forEach(function(k){
+        if (typeof data[k] === 'string') saveFields[k].value = data[k];
+      });
+      var d = parseInt(stretchEl.value,10);
+      pills.forEach(function(p){ p.setAttribute('aria-pressed', String(parseInt(p.dataset.days,10)===d)); });
+    } catch(e){}
+  }
+  document.addEventListener('input', saveBudget);
+  document.addEventListener('click', function(){ setTimeout(saveBudget, 0); });
+  loadBudget();
+
+  calc();
+})();
+</script>
+</body>
+</html>
