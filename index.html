@@ -175,6 +175,18 @@
   .bd-title{ font-weight:700; font-size:16px; line-height:1.2; }
   .bd-days{ font-size:13px; color:var(--muted); }
   .bd-amt{ font-family:"IBM Plex Mono",monospace; font-weight:700; font-size:20px; white-space:nowrap; }
+  .breakdown li{ flex-direction:column; align-items:stretch; }
+  .bd-top{ display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  .bd-spent-row{ display:flex; align-items:center; gap:12px; margin-top:12px; flex-wrap:wrap; }
+  .bd-spent-row label{ font-size:15px; font-weight:700; }
+  .bd-spent-row .input-wrap{ width:150px; }
+  .bd-spent-row input{ font-size:20px; padding:10px 12px; }
+  .bd-spent-row input.has-prefix{ padding-left:30px; }
+  .bd-left-after{ font-family:"IBM Plex Mono",monospace; font-weight:700; font-size:17px; margin-left:auto; text-align:right; }
+  .bd-left-after .over-note{ display:block; font-size:14px; }
+  .over{ color:#b91c1c; }
+  @media (prefers-color-scheme: dark){ .over{ color:#f87171; } }
+  input.spent-over{ border-color:#b91c1c; }
   .empty{ text-align:center; padding:28px 16px; color:var(--muted); border:1.5px dashed var(--line); border-radius:14px; font-size:20px; font-family:"IBM Plex Mono",monospace; }
 
   /* Focus */
@@ -233,14 +245,15 @@
       <button class="pill" type="button" data-days="1" aria-pressed="false" aria-label="1 day at a time">1</button>
       <button class="pill" type="button" data-days="2" aria-pressed="false" aria-label="2 days at a time">2</button>
       <button class="pill" type="button" data-days="3" aria-pressed="false" aria-label="3 days at a time">3</button>
-      <button class="pill" type="button" data-days="5" aria-pressed="true" aria-label="5 days at a time">5</button>
+      <button class="pill" type="button" data-days="5" aria-pressed="false" aria-label="5 days at a time">5</button>
+      <button class="pill" type="button" data-days="6" aria-pressed="true" aria-label="6 days at a time">6</button>
       <button class="pill" type="button" data-days="7" aria-pressed="false" aria-label="7 days at a time">7</button>
       <button class="pill" type="button" data-days="10" aria-pressed="false" aria-label="10 days at a time">10</button>
       <button class="pill" type="button" data-days="14" aria-pressed="false" aria-label="14 days at a time">14</button>
     </div>
     <div class="custom-stretch">
       <label for="stretchDays">Other:</label>
-      <input id="stretchDays" type="number" inputmode="numeric" min="1" step="1" value="5" aria-label="Days at a time">
+      <input id="stretchDays" type="number" inputmode="numeric" min="1" step="1" value="6" aria-label="Days at a time">
       <span>days</span>
     </div>
   </section>
@@ -302,6 +315,19 @@
     if (n===1) return n + ' ' + word;
     if (word==='stretch') return n + ' stretches';
     return n + ' ' + word + 's';
+  }
+
+  // Stretches start Dec 16, 2026 (Brian's start date).
+  var START_DATE = new Date(2026, 11, 16);
+  var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  function fmtDate(d){ return MONTHS[d.getMonth()] + ' ' + d.getDate(); }
+  function addDays(d, n){ var c = new Date(d.getFullYear(), d.getMonth(), d.getDate()); c.setDate(c.getDate()+n); return c; }
+
+  // Money spent per stretch (by stretch number), saved with the budget.
+  var spentEntries = [];
+  function spentValue(i){
+    var v = parseFloat(spentEntries[i]);
+    return isFinite(v) && v>0 ? v : 0;
   }
 
   function setStretch(days){
@@ -383,23 +409,64 @@
       barEl.appendChild(seg);
     }
 
-    // Breakdown list
+    // Breakdown list — dated stretches from Dec 16, with money spent per stretch
     breakdownEl.innerHTML = '';
-    var dayCursor = 1;
+    var dayCursor = 0;
+    var spentSoFar = 0;
     for (var s=1; s<=totalStretches; s++){
       var isLastPartial = (remainderDays>0 && s===totalStretches);
       var thisDays = isLastPartial ? remainderDays : stretch;
       var thisAmt = isLastPartial ? perLastStretch : (fullStretches===0 ? money : perFullStretch);
-      var startDay = dayCursor;
-      var endDay = dayCursor + thisDays - 1;
-      dayCursor = endDay + 1;
+      var startDate = addDays(START_DATE, dayCursor);
+      var endDate = addDays(START_DATE, dayCursor + thisDays - 1);
+      dayCursor += thisDays;
+      var idx = s-1;
+      var spent = spentValue(idx);
+      spentSoFar += spent;
+      var leftAfter = money - spentSoFar;
+      var overBy = spent - thisAmt;
       var li = document.createElement('li');
       if (isLastPartial) li.className = 'short';
-      var dayLabel = thisDays===1 ? ('Day ' + startDay) : ('Days ' + startDay + '–' + endDay);
-      li.innerHTML = '<div class="bd-left"><div class="bd-num" aria-hidden="true">' + s + '</div><div><div class="bd-title">Stretch ' + s + (isLastPartial ? ' — shorter' : '') + '</div><div class="bd-days">' + dayLabel + ' &middot; ' + plural(thisDays,'day') + '</div></div></div><div class="bd-amt">' + fmt(thisAmt) + '</div>';
+      var dateLabel = thisDays===1 ? fmtDate(startDate) : (fmtDate(startDate) + ' – ' + fmtDate(endDate));
+      var spentVal = (typeof spentEntries[idx]==='string') ? spentEntries[idx] : '';
+      li.innerHTML =
+        '<div class="bd-top"><div class="bd-left"><div class="bd-num" aria-hidden="true">' + s + '</div>' +
+        '<div><div class="bd-title">' + dateLabel + '</div>' +
+        '<div class="bd-days">Stretch ' + s + (isLastPartial ? ' — shorter' : '') + ' &middot; ' + plural(thisDays,'day') + '</div></div></div>' +
+        '<div class="bd-amt">' + fmt(thisAmt) + '</div></div>' +
+        '<div class="bd-spent-row"><label for="spent' + s + '">Spent</label>' +
+        '<div class="input-wrap"><span class="prefix">$</span>' +
+        '<input class="has-prefix spent-input' + (overBy>0 ? ' spent-over' : '') + '" id="spent' + s + '" data-idx="' + idx + '" data-allowed="' + thisAmt + '" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0" value="' + spentVal + '" aria-label="Money spent in stretch ' + s + '"></div>' +
+        '<div class="bd-left-after' + (leftAfter<0 ? ' over' : '') + '">Left after: ' + fmt(leftAfter) +
+        (overBy>0 ? '<span class="over-note over">over by ' + fmt(overBy) + '</span>' : '') + '</div></div>';
       breakdownEl.appendChild(li);
     }
   }
+
+  // Typing a spent amount updates the left-after figures in place —
+  // the breakdown list is NOT rebuilt, so the box keeps focus and digits stay in order.
+  breakdownEl.addEventListener('input', function(e){
+    var el = e.target;
+    if (!el.classList || !el.classList.contains('spent-input')) return;
+    var idx = parseInt(el.dataset.idx,10);
+    spentEntries[idx] = el.value;
+    var money = parseNum(moneyLeftEl, NaN);
+    if (!isFinite(money)) return;
+    var inputs = breakdownEl.querySelectorAll('.spent-input');
+    var labels = breakdownEl.querySelectorAll('.bd-left-after');
+    var spentSoFar = 0;
+    for (var i=0;i<inputs.length;i++){
+      var spent = spentValue(i);
+      spentSoFar += spent;
+      var leftAfter = money - spentSoFar;
+      var allowed = parseFloat(inputs[i].dataset.allowed);
+      var overBy = spent - allowed;
+      inputs[i].classList.toggle('spent-over', overBy>0);
+      labels[i].className = 'bd-left-after' + (leftAfter<0 ? ' over' : '');
+      labels[i].innerHTML = 'Left after: ' + fmt(leftAfter) +
+        (overBy>0 ? '<span class="over-note over">over by ' + fmt(overBy) + '</span>' : '');
+    }
+  });
 
   // Helper
   var startMoney = document.getElementById('startMoney');
@@ -426,11 +493,12 @@
     moneyLeftEl.value = '300'; daysLeftEl.value = '20';
     startMoney.value='600'; startDays.value='30'; daysGone.value='10'; moneySpent.value='300';
     helperResult.textContent = '';
-    setStretch(5);
+    spentEntries = [];
+    setStretch(6);
     window.scrollTo({top:0, behavior:'smooth'});
   });
   document.getElementById('clearBtn').addEventListener('click', function(){
-    moneyLeftEl.value=''; daysLeftEl.value=''; helperResult.textContent=''; calc(); moneyLeftEl.focus();
+    moneyLeftEl.value=''; daysLeftEl.value=''; helperResult.textContent=''; spentEntries=[]; calc(); moneyLeftEl.focus();
   });
 
   // Autosave (downloaded file only): keep the numbers on this phone.
@@ -441,6 +509,7 @@
       if (moneyLeftEl.value==='' && daysLeftEl.value===''){ localStorage.removeItem(SAVE_KEY); return; }
       var data = {};
       Object.keys(saveFields).forEach(function(k){ data[k] = saveFields[k].value; });
+      data.spent = spentEntries.slice();
       localStorage.setItem(SAVE_KEY, JSON.stringify(data));
     } catch(e){}
   }
@@ -453,6 +522,9 @@
       Object.keys(saveFields).forEach(function(k){
         if (typeof data[k] === 'string') saveFields[k].value = data[k];
       });
+      if (Array.isArray(data.spent)){
+        spentEntries = data.spent.map(function(v){ return typeof v==='string' ? v : ''; });
+      }
       var d = parseInt(stretchEl.value,10);
       pills.forEach(function(p){ p.setAttribute('aria-pressed', String(parseInt(p.dataset.days,10)===d)); });
     } catch(e){}
