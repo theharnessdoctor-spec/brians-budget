@@ -165,6 +165,7 @@
     display:flex; align-items:center; justify-content:space-between; gap:12px;
     padding:14px 16px; border:1px solid var(--line); border-radius:14px; background:var(--surface);
   }
+  .bar-seg.past{ opacity:.35; }
   .breakdown li:last-child.short{ background:var(--gold-soft); border-color:color-mix(in srgb, var(--gold) 30%, var(--line)); }
   .bd-left{ display:flex; align-items:center; gap:12px; min-width:0; }
   .bd-num{
@@ -231,12 +232,13 @@
     <h2 id="calc-h" class="sr-only">What's left</h2>
     <div class="main-grid">
       <div class="field">
-        <label for="moneyLeft">Money left</label>
+        <label for="moneyLeft">Total money</label>
         <div class="input-wrap"><span class="prefix">$</span><input class="has-prefix" id="moneyLeft" type="number" inputmode="decimal" min="0" step="0.01" value="300"></div>
       </div>
       <div class="field">
         <label for="daysLeft">Days left</label>
         <div class="input-wrap"><input id="daysLeft" type="number" inputmode="numeric" min="0" step="1" value="20"></div>
+        <p id="endDateLine" style="margin:8px 2px 0; font-size:16px; font-weight:700;"></p>
       </div>
     </div>
 
@@ -302,6 +304,7 @@
   var breakdownEl = document.getElementById('breakdown');
   var emptyEl = document.getElementById('emptyState');
   var barEl = document.getElementById('bar');
+  var endDateLine = document.getElementById('endDateLine');
 
   function fmt(n){
     if (!isFinite(n)) return '$0.00';
@@ -325,6 +328,11 @@
 
   // Money spent per stretch (by stretch number), saved with the budget.
   var spentEntries = [];
+  // Allowance shown for each stretch, saved with the budget. A stretch that
+  // has finished keeps the allowance it had, so its "over by" never changes.
+  var allowanceEntries = [];
+  var allowanceFrozen = [];
+  var allowanceStretch = null;
   function spentValue(i){
     var v = parseFloat(spentEntries[i]);
     return isFinite(v) && v>0 ? v : 0;
@@ -349,6 +357,75 @@
   });
   [moneyLeftEl, daysLeftEl].forEach(function(el){ el.addEventListener('input', calc); });
 
+  function startOfDay(d){ return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+  function dayDiff(a, b){ return Math.round((startOfDay(b) - startOfDay(a)) / 86400000); }
+
+  // Days left counts from today: the end date is today + Days left.
+  // Stretches keep their Dec 16, 2026 anchor dates. Finished stretches keep
+  // the allowance they had; the money still unspent after them is divided
+  // over the days from today to the end date.
+  function computePlan(money, days, stretch){
+    var today = startOfDay(new Date());
+    var endDate = addDays(today, days);
+    // If the anchor is still ahead, stretches start there and the whole
+    // amount is divided from the anchor.
+    var divideFrom = today < START_DATE ? START_DATE : today;
+    var remainingDays = dayDiff(divideFrom, endDate) + 1;
+    if (remainingDays < 1) remainingDays = 1;
+
+    var stretches = [];
+    var cursor = START_DATE;
+    var idx = 0;
+    while (cursor <= endDate && idx < 400){
+      var nominalEnd = addDays(cursor, stretch - 1);
+      var sEnd = nominalEnd > endDate ? endDate : nominalEnd;
+      stretches.push({
+        idx: idx,
+        start: cursor,
+        end: sEnd,
+        days: dayDiff(cursor, sEnd) + 1,
+        nominalDays: stretch,
+        past: sEnd < today,
+        current: cursor <= today && today <= sEnd,
+        spent: spentValue(idx)
+      });
+      cursor = addDays(cursor, stretch);
+      idx++;
+    }
+
+    var pastSpent = 0;
+    stretches.forEach(function(st){ if (st.past) pastSpent += st.spent; });
+    var pool = money - pastSpent;
+    var perDay = pool / remainingDays;
+
+    if (allowanceStretch !== stretch){ allowanceEntries = []; allowanceFrozen = []; allowanceStretch = stretch; }
+    // A finished stretch that was planned under this version keeps the
+    // allowance it had. One finished before it gets the total spread evenly
+    // over the whole period, so correcting the total corrects it too.
+    var totalDays = Math.max(1, dayDiff(START_DATE, endDate) + 1);
+    stretches.forEach(function(st){
+      var saved = parseFloat(allowanceEntries[st.idx]);
+      if (st.past && allowanceFrozen[st.idx] && isFinite(saved)){
+        st.amt = saved;
+      } else if (st.past){
+        st.amt = (money / totalDays) * st.days;
+        allowanceEntries[st.idx] = String(st.amt);
+        allowanceFrozen[st.idx] = false;
+      } else {
+        var from = st.start < divideFrom ? divideFrom : st.start;
+        st.remainingDaysInStretch = dayDiff(from, st.end) + 1;
+        st.amt = perDay * st.remainingDaysInStretch;
+        allowanceEntries[st.idx] = String(st.amt);
+        allowanceFrozen[st.idx] = true;
+      }
+    });
+
+    return {
+      today: today, endDate: endDate, remainingDays: remainingDays,
+      pastSpent: pastSpent, pool: pool, perDay: perDay, stretches: stretches
+    };
+  }
+
   function calc(){
     var money = parseNum(moneyLeftEl, NaN);
     var days = parseNum(daysLeftEl, NaN);
@@ -362,85 +439,72 @@
       resultSub2.textContent = '';
       perDayEl.textContent = '—';
       formulaEl.textContent = '—';
+      endDateLine.textContent = '';
       breakdownEl.innerHTML = '';
       barEl.innerHTML = '';
       emptyEl.hidden = false;
       return;
     }
     emptyEl.hidden = true;
+    days = Math.round(days);
 
-    var perDay = money / days;
-    var fullStretches = Math.floor(days / stretch);
-    var remainderDays = days % stretch;
-    var totalStretches = fullStretches + (remainderDays>0 ? 1 : 0);
-    var perFullStretch = perDay * stretch;
-    var perLastStretch = remainderDays>0 ? perDay * remainderDays : null;
+    var plan = computePlan(money, days, stretch);
+    endDateLine.textContent = 'Ends ' + fmtDate(plan.endDate);
 
+    var remaining = plan.stretches.filter(function(st){ return !st.past; });
+    var perFullStretch = plan.perDay * stretch;
     var headlineAmt = perFullStretch;
-    if (fullStretches===0) headlineAmt = money;
+    if (remaining.length && remaining[0].remainingDaysInStretch < stretch && remaining.length === 1){
+      headlineAmt = plan.pool;
+    }
 
     resultAmount.textContent = fmt(headlineAmt);
-    if (fullStretches===0){
-      resultSub.childNodes[0].textContent = 'for ' + plural(days,'day') + ' ';
-      resultSub2.textContent = '1 stretch';
-    } else if (remainderDays>0){
-      resultSub.childNodes[0].textContent = 'for each ' + stretch + '-day stretch ';
-      resultSub2.textContent = plural(totalStretches,'stretch') + ' · ' + plural(days,'day');
+    if (remaining.length === 1 && remaining[0].remainingDaysInStretch < stretch){
+      resultSub.childNodes[0].textContent = 'for ' + plural(plan.remainingDays,'day') + ' ';
     } else {
       resultSub.childNodes[0].textContent = stretch===1 ? 'for each day ' : 'for each ' + stretch + '-day stretch ';
-      resultSub2.textContent = plural(totalStretches,'stretch') + ' · ' + plural(days,'day');
     }
-    perDayEl.textContent = fmt(perDay);
+    resultSub2.textContent = plural(plan.stretches.length,'stretch') + ' · ends ' + fmtDate(plan.endDate);
+    perDayEl.textContent = fmt(plan.perDay);
 
-    // Figures-only sum line
-    if (fullStretches===0){
-      formulaEl.textContent = fmt(money) + ' ÷ ' + plural(days,'day') + ' = ' + fmt(perDay) + ' / day';
-    } else if (remainderDays===0){
-      formulaEl.textContent = fmt(money) + ' ÷ ' + totalStretches + ' = ' + fmt(perFullStretch) + '  ·  ' + days + ' ÷ ' + stretch + ' = ' + totalStretches;
-    } else {
-      formulaEl.textContent = fmt(money) + ' ÷ ' + days + ' = ' + fmt(perDay) + ' / day  ·  × ' + stretch + ' = ' + fmt(perFullStretch) + '  ·  last: ' + fmt(perLastStretch);
-    }
+    var lastRemaining = remaining.length ? remaining[remaining.length-1] : null;
+    formulaEl.textContent = fmt(plan.pool) + ' left ÷ ' + plural(plan.remainingDays,'day') + ' = ' + fmt(plan.perDay) + ' / day' +
+      (stretch>1 ? '  ·  × ' + stretch + ' = ' + fmt(perFullStretch) : '') +
+      (lastRemaining && lastRemaining.days < stretch ? '  ·  last: ' + fmt(lastRemaining.amt) : '');
 
-    // Bar
+    // Bar — one segment per stretch, finished ones faded
     barEl.innerHTML = '';
-    for (var i=0;i<totalStretches;i++){
+    plan.stretches.forEach(function(st){
       var seg = document.createElement('div');
-      seg.className = 'bar-seg filled' + ((remainderDays>0 && i===totalStretches-1) ? ' partial' : '');
+      seg.className = 'bar-seg filled' + (st.days < stretch ? ' partial' : '') + (st.past ? ' past' : '');
       barEl.appendChild(seg);
-    }
+    });
 
     // Breakdown list — dated stretches from Dec 16, with money spent per stretch
     breakdownEl.innerHTML = '';
-    var dayCursor = 0;
     var spentSoFar = 0;
-    for (var s=1; s<=totalStretches; s++){
-      var isLastPartial = (remainderDays>0 && s===totalStretches);
-      var thisDays = isLastPartial ? remainderDays : stretch;
-      var thisAmt = isLastPartial ? perLastStretch : (fullStretches===0 ? money : perFullStretch);
-      var startDate = addDays(START_DATE, dayCursor);
-      var endDate = addDays(START_DATE, dayCursor + thisDays - 1);
-      dayCursor += thisDays;
-      var idx = s-1;
-      var spent = spentValue(idx);
-      spentSoFar += spent;
+    plan.stretches.forEach(function(st){
+      var s = st.idx + 1;
+      spentSoFar += st.spent;
       var leftAfter = money - spentSoFar;
-      var overBy = spent - thisAmt;
+      var overBy = st.spent - st.amt;
+      var isShort = st.days < stretch;
       var li = document.createElement('li');
-      if (isLastPartial) li.className = 'short';
-      var dateLabel = thisDays===1 ? fmtDate(startDate) : (fmtDate(startDate) + ' – ' + fmtDate(endDate));
-      var spentVal = (typeof spentEntries[idx]==='string') ? spentEntries[idx] : '';
+      if (isShort && !st.past) li.className = 'short';
+      var dateLabel = st.days===1 ? fmtDate(st.start) : (fmtDate(st.start) + ' – ' + fmtDate(st.end));
+      var spentVal = (typeof spentEntries[st.idx]==='string') ? spentEntries[st.idx] : '';
       li.innerHTML =
         '<div class="bd-top"><div class="bd-left"><div class="bd-num" aria-hidden="true">' + s + '</div>' +
         '<div><div class="bd-title">' + dateLabel + '</div>' +
-        '<div class="bd-days">Stretch ' + s + (isLastPartial ? ' — shorter' : '') + ' &middot; ' + plural(thisDays,'day') + '</div></div></div>' +
-        '<div class="bd-amt">' + fmt(thisAmt) + '</div></div>' +
+        '<div class="bd-days">Stretch ' + s + (isShort ? ' — shorter' : '') + ' &middot; ' + plural(st.days,'day') + (st.current ? ' &middot; now' : '') + '</div></div></div>' +
+        '<div class="bd-amt">' + fmt(st.amt) + '</div></div>' +
         '<div class="bd-spent-row"><label for="spent' + s + '">Spent</label>' +
         '<div class="input-wrap"><span class="prefix">$</span>' +
-        '<input class="has-prefix spent-input' + (overBy>0 ? ' spent-over' : '') + '" id="spent' + s + '" data-idx="' + idx + '" data-allowed="' + thisAmt + '" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0" value="' + spentVal + '" aria-label="Money spent in stretch ' + s + '"></div>' +
+        '<input class="has-prefix spent-input' + (overBy>0 ? ' spent-over' : '') + '" id="spent' + s + '" data-idx="' + st.idx + '" data-allowed="' + st.amt + '" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0" value="' + spentVal + '" aria-label="Money spent in stretch ' + s + '"></div>' +
         '<div class="bd-left-after' + (leftAfter<0 ? ' over' : '') + '">Left after: ' + fmt(leftAfter) +
         (overBy>0 ? '<span class="over-note over">over by ' + fmt(overBy) + '</span>' : '') + '</div></div>';
       breakdownEl.appendChild(li);
-    }
+    });
   }
 
   // Typing a spent amount updates the left-after figures in place —
@@ -454,6 +518,26 @@
     if (!isFinite(money)) return;
     var inputs = breakdownEl.querySelectorAll('.spent-input');
     var labels = breakdownEl.querySelectorAll('.bd-left-after');
+    var amounts = breakdownEl.querySelectorAll('.bd-amt');
+    // A finished stretch's spent changes what is left to divide, so the
+    // remaining stretches' allowances move too — updated in place.
+    var days = parseNum(daysLeftEl, NaN);
+    var stretch = parseInt(stretchEl.value,10);
+    if (isFinite(days) && days>0 && isFinite(stretch) && stretch>=1){
+      var plan = computePlan(money, Math.round(days), stretch);
+      plan.stretches.forEach(function(st){
+        if (inputs[st.idx]) inputs[st.idx].dataset.allowed = st.amt;
+        if (amounts[st.idx]) amounts[st.idx].textContent = fmt(st.amt);
+      });
+      perDayEl.textContent = fmt(plan.perDay);
+      var perFullStretch = plan.perDay * stretch;
+      var remaining = plan.stretches.filter(function(st){ return !st.past; });
+      resultAmount.textContent = fmt(remaining.length===1 && remaining[0].remainingDaysInStretch<stretch ? plan.pool : perFullStretch);
+      var lastRemaining = remaining.length ? remaining[remaining.length-1] : null;
+      formulaEl.textContent = fmt(plan.pool) + ' left ÷ ' + plural(plan.remainingDays,'day') + ' = ' + fmt(plan.perDay) + ' / day' +
+        (stretch>1 ? '  ·  × ' + stretch + ' = ' + fmt(perFullStretch) : '') +
+        (lastRemaining && lastRemaining.days < stretch ? '  ·  last: ' + fmt(lastRemaining.amt) : '');
+    }
     var spentSoFar = 0;
     for (var i=0;i<inputs.length;i++){
       var spent = spentValue(i);
@@ -493,12 +577,12 @@
     moneyLeftEl.value = '300'; daysLeftEl.value = '20';
     startMoney.value='600'; startDays.value='30'; daysGone.value='10'; moneySpent.value='300';
     helperResult.textContent = '';
-    spentEntries = [];
+    spentEntries = []; allowanceEntries = []; allowanceFrozen = []; allowanceStretch = null;
     setStretch(6);
     window.scrollTo({top:0, behavior:'smooth'});
   });
   document.getElementById('clearBtn').addEventListener('click', function(){
-    moneyLeftEl.value=''; daysLeftEl.value=''; helperResult.textContent=''; spentEntries=[]; calc(); moneyLeftEl.focus();
+    moneyLeftEl.value=''; daysLeftEl.value=''; helperResult.textContent=''; spentEntries=[]; allowanceEntries=[]; allowanceFrozen=[]; allowanceStretch=null; calc(); moneyLeftEl.focus();
   });
 
   // Autosave (downloaded file only): keep the numbers on this phone.
@@ -510,6 +594,9 @@
       var data = {};
       Object.keys(saveFields).forEach(function(k){ data[k] = saveFields[k].value; });
       data.spent = spentEntries.slice();
+      data.allowances = allowanceEntries.slice();
+      data.allowanceFrozen = allowanceFrozen.slice();
+      data.allowanceStretch = allowanceStretch;
       localStorage.setItem(SAVE_KEY, JSON.stringify(data));
     } catch(e){}
   }
@@ -525,6 +612,13 @@
       if (Array.isArray(data.spent)){
         spentEntries = data.spent.map(function(v){ return typeof v==='string' ? v : ''; });
       }
+      if (Array.isArray(data.allowances)){
+        allowanceEntries = data.allowances.map(function(v){ return typeof v==='string' ? v : ''; });
+      }
+      if (Array.isArray(data.allowanceFrozen)){
+        allowanceFrozen = data.allowanceFrozen.map(function(v){ return v === true; });
+      }
+      if (typeof data.allowanceStretch === 'number') allowanceStretch = data.allowanceStretch;
       var d = parseInt(stretchEl.value,10);
       pills.forEach(function(p){ p.setAttribute('aria-pressed', String(parseInt(p.dataset.days,10)===d)); });
     } catch(e){}
@@ -534,6 +628,7 @@
   loadBudget();
 
   calc();
+  saveBudget();
 })();
 </script>
 </body>
