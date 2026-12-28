@@ -566,7 +566,11 @@
     }
     var leftMoney = Math.max(0, sm - (isFinite(ms)?ms:0));
     var leftDays = Math.max(0, sd - (isFinite(dg)?dg:0));
-    moneyLeftEl.value = (Math.round(leftMoney*100)/100).toString();
+    // Total money is the whole-period total; the stretches subtract their
+    // own Spent amounts, so pass Started with down whole — passing the
+    // remaining amount would subtract the spending twice. The helper's
+    // Spent box only feeds the "what's left" figure beside the button.
+    moneyLeftEl.value = (Math.round(sm*100)/100).toString();
     daysLeftEl.value = Math.round(leftDays).toString();
     helperResult.textContent = fmt(leftMoney) + ' · ' + plural(Math.round(leftDays),'day') + ' left';
     calc();
